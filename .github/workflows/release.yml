@@ -1,0 +1,32 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: true
+      - name: test
+        run: go test ./...
+      - name: assert tag matches Version const
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          ver=$(grep -E 'Version\s*=' supdesk/version.go | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          if [ "$tag" != "v$ver" ]; then
+            echo "tag '$tag' does not match Version const 'v$ver'" >&2
+            exit 1
+          fi
+          echo "tag '$tag' matches supdesk/version.go"
+      - name: publish
+        run: gh release create "${GITHUB_REF#refs/tags/}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
