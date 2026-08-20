@@ -521,8 +521,8 @@ func TestEncodePathSegment(t *testing.T) {
 }
 
 func TestExtractErrorEnvelope(t *testing.T) {
-	code, message := extractErrorEnvelope([]byte(`{"error":{"code":"forbidden","message":"nope"}}`))
-	if code != "forbidden" || message != "nope" {
+	code, message := extractErrorEnvelope([]byte(`{"error":{"code":"proxy_error","message":"nope"}}`))
+	if code != "proxy_error" || message != "nope" {
 		t.Errorf("extract = (%q, %q)", code, message)
 	}
 

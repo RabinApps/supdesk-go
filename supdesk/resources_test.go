@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	submissionJSON    = `{"id":"s1","type":"bug","title":"T","body":"B","status":"open","created_at":"2026-01-01T00:00:00Z"}`
-	feedbackJSON      = `{"id":"f1","type":"feedback","title":"T","body":"B","status":"open","created_at":"2026-01-01T00:00:00Z"}`
+	submissionJSON    = `{"id":"s1","type":"bug","title":"T","body":"B","status":"open","is_private":false,"moderation_status":"published","created_at":"2026-01-01T00:00:00Z"}`
+	feedbackJSON      = `{"id":"f1","type":"feedback","title":"T","body":"B","status":"open","is_private":false,"moderation_status":"published","created_at":"2026-01-01T00:00:00Z"}`
 	changelogJSON     = `{"id":"c1","title":"T","body":"B","labels":["New"],"published_at":null,"locale":"en","version":"1.0.0","status":"published"}`
 	threadJSON        = `{"id":"t1","end_user_id":"e1","subject":"S","status":"open","created_at":"2026-01-01T00:00:00Z","messages":[{"id":"m1","sender":"end_user","member_id":null,"body":"hi","via":"email","created_at":"2026-01-01T00:00:00Z"}]}`
 	messageJSON       = `{"id":"m1","sender":"end_user","member_id":null,"body":"hi","via":"email","created_at":"2026-01-01T00:00:00Z"}`
@@ -58,6 +58,20 @@ func TestSubmissionsResource(t *testing.T) {
 	}
 	f.assertLast(t, http.MethodPost, "/submissions", nil,
 		`{"type":"feature","title":"T","email":"u@e.com"}`)
+
+	backlog := PostStatusBacklog
+	if _, err := f.client.Submissions.List(context.Background(), SubmissionsListParams{Status: &backlog}); err != nil {
+		t.Fatalf("List(backlog): %v", err)
+	}
+	f.assertLast(t, http.MethodGet, "/submissions", url.Values{"status": {"backlog"}}, "")
+
+	if _, err := f.client.Submissions.Create(context.Background(), SubmissionsCreateParams{
+		Type: SubmissionTypeBug, Title: "T", Email: "u@e.com", Locale: LocaleAR,
+	}); err != nil {
+		t.Fatalf("Create(ar): %v", err)
+	}
+	f.assertLast(t, http.MethodPost, "/submissions", nil,
+		`{"type":"bug","title":"T","email":"u@e.com","locale":"ar"}`)
 }
 
 func TestFeedbackResource(t *testing.T) {
@@ -416,12 +430,13 @@ func TestArticleCategoriesResource(t *testing.T) {
 	f.assertLast(t, http.MethodDelete, "/article-categories/ac1", nil, "")
 }
 
-func TestResourceForbiddenError(t *testing.T) {
-	// A free-plan key gets 403 forbidden on writes — surfaced as a typed
-	// APIError, not a generic failure.
+func TestResourceUnrecognisedErrorCode(t *testing.T) {
+	// A 403 from somewhere other than the documented API (a proxy, a WAF)
+	// still round-trips as a typed APIError, even with a code this SDK
+	// doesn't recognise as one of its named constants.
 	f := newFixture(t, fixtureRoute{
 		method: http.MethodPost, path: "/submissions", status: 403,
-		body: `{"error":{"code":"forbidden","message":"Writes require a paid plan."}}`,
+		body: `{"error":{"code":"proxy_error","message":"Blocked upstream."}}`,
 	})
 	f.client.maxRetries = 0
 
@@ -432,7 +447,7 @@ func TestResourceForbiddenError(t *testing.T) {
 	if !errors.As(err, &apiErr) {
 		t.Fatalf("err = %T, want *APIError", err)
 	}
-	if apiErr.Status != 403 || apiErr.Code != CodeForbidden {
+	if apiErr.Status != 403 || apiErr.Code != ErrorCode("proxy_error") {
 		t.Errorf("apiErr = %+v", apiErr)
 	}
 }

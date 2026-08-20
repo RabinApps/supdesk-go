@@ -79,7 +79,7 @@ func (r *ChangelogResource) Get(ctx context.Context, id string, params Changelog
 	return &out, nil
 }
 
-// Create posts POST /changelog. Requires a paid plan.
+// Create posts POST /changelog.
 func (r *ChangelogResource) Create(ctx context.Context, params ChangelogCreateParams, opts ...CallOption) (*ChangelogEntry, error) {
 	var out ChangelogEntry
 	if err := r.client.unwrap(ctx, http.MethodPost, "/changelog", nil, params, &out, opts...); err != nil {
@@ -88,7 +88,7 @@ func (r *ChangelogResource) Create(ctx context.Context, params ChangelogCreatePa
 	return &out, nil
 }
 
-// Update patches PATCH /changelog/:id. Requires a paid plan.
+// Update patches PATCH /changelog/:id.
 func (r *ChangelogResource) Update(ctx context.Context, id string, params ChangelogUpdateParams, opts ...CallOption) (*ChangelogEntry, error) {
 	var out ChangelogEntry
 	if err := r.client.unwrap(ctx, http.MethodPatch, "/changelog/"+encodePathSegment(id), nil, params, &out, opts...); err != nil {
@@ -97,7 +97,7 @@ func (r *ChangelogResource) Update(ctx context.Context, id string, params Change
 	return &out, nil
 }
 
-// Delete removes DELETE /changelog/:id. Requires a paid plan.
+// Delete removes DELETE /changelog/:id.
 func (r *ChangelogResource) Delete(ctx context.Context, id string, opts ...CallOption) error {
 	return r.client.empty(ctx, http.MethodDelete, "/changelog/"+encodePathSegment(id), nil, opts...)
 }

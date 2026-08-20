@@ -54,7 +54,7 @@ func (r *ArticleCategoriesResource) Get(ctx context.Context, id string, opts ...
 	return &out, nil
 }
 
-// Create posts POST /article-categories. Requires a paid plan.
+// Create posts POST /article-categories.
 func (r *ArticleCategoriesResource) Create(ctx context.Context, params ArticleCategoryCreateParams, opts ...CallOption) (*ArticleCategory, error) {
 	var out ArticleCategory
 	if err := r.client.unwrap(ctx, http.MethodPost, "/article-categories", nil, params, &out, opts...); err != nil {
@@ -63,7 +63,7 @@ func (r *ArticleCategoriesResource) Create(ctx context.Context, params ArticleCa
 	return &out, nil
 }
 
-// Update patches PATCH /article-categories/:id. Requires a paid plan.
+// Update patches PATCH /article-categories/:id.
 func (r *ArticleCategoriesResource) Update(ctx context.Context, id string, params ArticleCategoryUpdateParams, opts ...CallOption) (*ArticleCategory, error) {
 	var out ArticleCategory
 	if err := r.client.unwrap(ctx, http.MethodPatch, "/article-categories/"+encodePathSegment(id), nil, params, &out, opts...); err != nil {
@@ -72,7 +72,7 @@ func (r *ArticleCategoriesResource) Update(ctx context.Context, id string, param
 	return &out, nil
 }
 
-// Delete removes DELETE /article-categories/:id. Requires a paid plan.
+// Delete removes DELETE /article-categories/:id.
 func (r *ArticleCategoriesResource) Delete(ctx context.Context, id string, opts ...CallOption) error {
 	return r.client.empty(ctx, http.MethodDelete, "/article-categories/"+encodePathSegment(id), nil, opts...)
 }

@@ -96,7 +96,7 @@ func (r *MessagesResource) Get(ctx context.Context, threadID string, opts ...Cal
 	return &out, nil
 }
 
-// Create opens POST /messages with its initial message. Requires a paid plan.
+// Create opens POST /messages with its initial message.
 func (r *MessagesResource) Create(ctx context.Context, params ThreadCreateParams, opts ...CallOption) (*ThreadWithMessages, error) {
 	var out ThreadWithMessages
 	if err := r.client.unwrap(ctx, http.MethodPost, "/messages", nil, params, &out, opts...); err != nil {
@@ -105,7 +105,7 @@ func (r *MessagesResource) Create(ctx context.Context, params ThreadCreateParams
 	return &out, nil
 }
 
-// Update patches PATCH /messages/:threadId. Requires a paid plan.
+// Update patches PATCH /messages/:threadId.
 func (r *MessagesResource) Update(ctx context.Context, threadID string, params ThreadUpdateParams, opts ...CallOption) (*ThreadWithMessages, error) {
 	var out ThreadWithMessages
 	if err := r.client.unwrap(ctx, http.MethodPatch, "/messages/"+encodePathSegment(threadID), nil, params, &out, opts...); err != nil {
@@ -114,13 +114,12 @@ func (r *MessagesResource) Update(ctx context.Context, threadID string, params T
 	return &out, nil
 }
 
-// Delete removes DELETE /messages/:threadId. Requires a paid plan.
+// Delete removes DELETE /messages/:threadId.
 func (r *MessagesResource) Delete(ctx context.Context, threadID string, opts ...CallOption) error {
 	return r.client.empty(ctx, http.MethodDelete, "/messages/"+encodePathSegment(threadID), nil, opts...)
 }
 
 // AddMessage appends POST /messages/:threadId/messages — a reply to a thread.
-// Requires a paid plan.
 func (r *MessagesResource) AddMessage(ctx context.Context, threadID string, params MessageCreateParams, opts ...CallOption) (*Message, error) {
 	var out Message
 	if err := r.client.unwrap(ctx, http.MethodPost, "/messages/"+encodePathSegment(threadID)+"/messages", nil, params, &out, opts...); err != nil {

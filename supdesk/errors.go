@@ -27,7 +27,6 @@ type ErrorCode string
 const (
 	CodeInvalidRequest ErrorCode = "invalid_request"
 	CodeUnauthorized   ErrorCode = "unauthorized"
-	CodeForbidden      ErrorCode = "forbidden"
 	CodeNotFound       ErrorCode = "not_found"
 	CodeLimitReached   ErrorCode = "limit_reached"
 	CodeRateLimited    ErrorCode = "rate_limited"

@@ -44,7 +44,7 @@ func TestAPIErrorErrorString(t *testing.T) {
 }
 
 func TestAsAPIError(t *testing.T) {
-	apiErr := createAPIError(403, "forbidden", "no", nil, nil)
+	apiErr := createAPIError(403, "proxy_error", "no", nil, nil)
 	if got, ok := AsAPIError(apiErr); !ok || got != apiErr {
 		t.Errorf("AsAPIError = (%v, %v)", got, ok)
 	}

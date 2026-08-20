@@ -13,12 +13,14 @@ const FeedbackTypeFeedback FeedbackType = "feedback"
 // Feedback is a general product feedback item, separate from bug/feature
 // submissions.
 type Feedback struct {
-	ID        string       `json:"id"`
-	Type      FeedbackType `json:"type"`
-	Title     string       `json:"title"`
-	Body      string       `json:"body"`
-	Status    PostStatus   `json:"status"`
-	CreatedAt string       `json:"created_at"`
+	ID               string           `json:"id"`
+	Type             FeedbackType     `json:"type"`
+	Title            string           `json:"title"`
+	Body             string           `json:"body"`
+	Status           PostStatus       `json:"status"`
+	IsPrivate        bool             `json:"is_private"`
+	ModerationStatus ModerationStatus `json:"moderation_status"`
+	CreatedAt        string           `json:"created_at"`
 }
 
 // FeedbackListParams are the query parameters for GET /feedback.
@@ -56,7 +58,7 @@ func (r *FeedbackResource) Get(ctx context.Context, id string, opts ...CallOptio
 }
 
 // Create posts POST /feedback. Metered against the same monthly submission
-// quota as submissions.Create and requires a paid plan.
+// quota as submissions.Create.
 func (r *FeedbackResource) Create(ctx context.Context, params FeedbackCreateParams, opts ...CallOption) (*Feedback, error) {
 	var out Feedback
 	if err := r.client.unwrap(ctx, http.MethodPost, "/feedback", nil, params, &out, opts...); err != nil {

@@ -52,17 +52,18 @@ _, err = client.Submissions.Create(ctx, supdesk.SubmissionsCreateParams{
 ```
 
 API keys come from **Workspace Settings → API Keys** in the SupDesk console and
-are scoped to a single project. Reads work on every plan; **writes
-(`POST`/`PATCH`/`DELETE`) require a paid plan** and otherwise raise a `forbidden`
-`APIError`.
+are scoped to a single project. Reads and writes (`POST`/`PATCH`/`DELETE`) both
+work on every plan; creating a submission or feedback item is metered against
+the monthly submission quota (250 on Free), which raises an `APIError` with
+`Code == CodeLimitReached` once exhausted.
 
 ## Security
 
-**The API key is a server-side secret.** It is project-scoped, and on a paid
-plan it can create, edit and delete submissions, feedback, changelog entries,
-help center articles, message threads, waitlist signups and beta programs — and
-read every end-user email address in your project. It is not a publishable key,
-and SupDesk has no browser-safe equivalent.
+**The API key is a server-side secret.** It is project-scoped, and it can
+create, edit and delete submissions, feedback, changelog entries, help center
+articles, message threads, waitlist signups and beta programs — and read every
+end-user email address in your project. It is not a publishable key, and
+SupDesk has no browser-safe equivalent.
 
 Two habits worth keeping: give each environment its own key so one can be
 revoked without downtime elsewhere, and store the **webhook signing secret**
@@ -148,8 +149,6 @@ if err != nil {
     var apiErr *supdesk.APIError
     if errors.As(err, &apiErr) {
         switch apiErr.Code {
-        case supdesk.CodeForbidden:
-            // Valid key, but writes need a paid plan.
         case supdesk.CodeLimitReached:
             // Monthly submission quota exhausted.
         }
@@ -159,11 +158,15 @@ if err != nil {
 }
 ```
 
+> `CodeForbidden` was removed in 0.2.0 — SupDesk no longer returns a `forbidden`
+> code, since write access is available on every plan now. A 403 from
+> elsewhere (a proxy, a WAF) still surfaces as an `*APIError` with its `Status`
+> and `Body` intact, just without a recognised `Code`.
+
 | Code                  | Status | Meaning                                    |
 | --------------------- | ------ | ------------------------------------------ |
 | `CodeInvalidRequest`  | 400    | `invalid_request`                          |
 | `CodeUnauthorized`    | 401    | `unauthorized`                             |
-| `CodeForbidden`       | 403    | `forbidden`                                |
 | `CodeNotFound`        | 404    | `not_found`                                |
 | `CodeRateLimited`     | 429    | `rate_limited`                             |
 | `CodeLimitReached`    | 429    | `limit_reached`                            |

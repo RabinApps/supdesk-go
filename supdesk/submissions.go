@@ -17,10 +17,24 @@ const (
 type PostStatus string
 
 const (
+	PostStatusBacklog    PostStatus = "backlog"
 	PostStatusOpen       PostStatus = "open"
 	PostStatusPlanned    PostStatus = "planned"
 	PostStatusInProgress PostStatus = "in_progress"
 	PostStatusDone       PostStatus = "done"
+)
+
+// ModerationStatus is where a post sits in spam moderation.
+//
+// Every post created through the API runs the same spam assessment as a
+// portal submission. A held post triggers no notifications and waits in
+// Spam & moderation in the console for a team member.
+type ModerationStatus string
+
+const (
+	ModerationStatusPublished ModerationStatus = "published"
+	ModerationStatusPending   ModerationStatus = "pending"
+	ModerationStatusSpam      ModerationStatus = "spam"
 )
 
 // Locale is a locale SupDesk accepts for end-user notification emails and
@@ -29,9 +43,12 @@ type Locale string
 
 const (
 	LocaleEN Locale = "en"
+	LocaleAR Locale = "ar"
 	LocaleDE Locale = "de"
 	LocaleES Locale = "es"
 	LocaleFR Locale = "fr"
+	LocaleHE Locale = "he"
+	LocaleHI Locale = "hi"
 	LocaleIT Locale = "it"
 	LocaleJA Locale = "ja"
 	LocaleRU Locale = "ru"
@@ -40,12 +57,14 @@ const (
 
 // Submission is a bug report or feature request.
 type Submission struct {
-	ID        string         `json:"id"`
-	Type      SubmissionType `json:"type"`
-	Title     string         `json:"title"`
-	Body      string         `json:"body"`
-	Status    PostStatus     `json:"status"`
-	CreatedAt string         `json:"created_at"`
+	ID               string           `json:"id"`
+	Type             SubmissionType   `json:"type"`
+	Title            string           `json:"title"`
+	Body             string           `json:"body"`
+	Status           PostStatus       `json:"status"`
+	IsPrivate        bool             `json:"is_private"`
+	ModerationStatus ModerationStatus `json:"moderation_status"`
+	CreatedAt        string           `json:"created_at"`
 }
 
 // SubmissionsListParams are the query parameters for GET /submissions.
@@ -84,8 +103,8 @@ func (r *SubmissionsResource) Get(ctx context.Context, id string, opts ...CallOp
 	return &out, nil
 }
 
-// Create posts POST /submissions. Counts against the monthly submission quota
-// and requires a paid plan.
+// Create posts POST /submissions. Counts against the monthly submission
+// quota.
 func (r *SubmissionsResource) Create(ctx context.Context, params SubmissionsCreateParams, opts ...CallOption) (*Submission, error) {
 	var out Submission
 	if err := r.client.unwrap(ctx, http.MethodPost, "/submissions", nil, params, &out, opts...); err != nil {

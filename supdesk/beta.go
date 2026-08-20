@@ -97,7 +97,7 @@ func (r *BetaProgramsResource) Get(ctx context.Context, id string, opts ...CallO
 	return &out, nil
 }
 
-// Create posts POST /beta/programs. Requires a paid plan.
+// Create posts POST /beta/programs.
 func (r *BetaProgramsResource) Create(ctx context.Context, params BetaProgramCreateParams, opts ...CallOption) (*BetaProgram, error) {
 	var out BetaProgram
 	if err := r.client.unwrap(ctx, http.MethodPost, "/beta/programs", nil, params, &out, opts...); err != nil {
@@ -106,7 +106,7 @@ func (r *BetaProgramsResource) Create(ctx context.Context, params BetaProgramCre
 	return &out, nil
 }
 
-// Update patches PATCH /beta/programs/:id. Requires a paid plan.
+// Update patches PATCH /beta/programs/:id.
 func (r *BetaProgramsResource) Update(ctx context.Context, id string, params BetaProgramUpdateParams, opts ...CallOption) (*BetaProgram, error) {
 	var out BetaProgram
 	if err := r.client.unwrap(ctx, http.MethodPatch, "/beta/programs/"+encodePathSegment(id), nil, params, &out, opts...); err != nil {
@@ -115,7 +115,7 @@ func (r *BetaProgramsResource) Update(ctx context.Context, id string, params Bet
 	return &out, nil
 }
 
-// Delete removes DELETE /beta/programs/:id. Requires a paid plan.
+// Delete removes DELETE /beta/programs/:id.
 func (r *BetaProgramsResource) Delete(ctx context.Context, id string, opts ...CallOption) error {
 	return r.client.empty(ctx, http.MethodDelete, "/beta/programs/"+encodePathSegment(id), nil, opts...)
 }
@@ -145,7 +145,7 @@ func (r *BetaTestersResource) Get(ctx context.Context, programID, id string, opt
 	return &out, nil
 }
 
-// Create posts POST /beta/programs/:programId/testers. Requires a paid plan.
+// Create posts POST /beta/programs/:programId/testers.
 func (r *BetaTestersResource) Create(ctx context.Context, programID string, params BetaTesterCreateParams, opts ...CallOption) (*BetaTester, error) {
 	var out BetaTester
 	if err := r.client.unwrap(ctx, http.MethodPost, r.path(programID), nil, params, &out, opts...); err != nil {
@@ -154,8 +154,7 @@ func (r *BetaTestersResource) Create(ctx context.Context, programID string, para
 	return &out, nil
 }
 
-// Delete removes DELETE /beta/programs/:programId/testers/:id. Requires a paid
-// plan.
+// Delete removes DELETE /beta/programs/:programId/testers/:id.
 func (r *BetaTestersResource) Delete(ctx context.Context, programID, id string, opts ...CallOption) error {
 	return r.client.empty(ctx, http.MethodDelete, r.path(programID)+"/"+encodePathSegment(id), nil, opts...)
 }

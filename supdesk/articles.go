@@ -106,7 +106,7 @@ func (r *ArticlesResource) Get(ctx context.Context, id string, opts ...CallOptio
 	return &out, nil
 }
 
-// Create posts POST /articles — creates a draft. Requires a paid plan.
+// Create posts POST /articles — creates a draft.
 func (r *ArticlesResource) Create(ctx context.Context, params ArticleCreateParams, opts ...CallOption) (*Article, error) {
 	var out Article
 	if err := r.client.unwrap(ctx, http.MethodPost, "/articles", nil, params, &out, opts...); err != nil {
@@ -116,7 +116,6 @@ func (r *ArticlesResource) Create(ctx context.Context, params ArticleCreateParam
 }
 
 // Update patches PATCH /articles/:id — also how an article is published.
-// Requires a paid plan.
 func (r *ArticlesResource) Update(ctx context.Context, id string, params ArticleUpdateParams, opts ...CallOption) (*Article, error) {
 	var out Article
 	if err := r.client.unwrap(ctx, http.MethodPatch, "/articles/"+encodePathSegment(id), nil, params, &out, opts...); err != nil {
@@ -125,7 +124,7 @@ func (r *ArticlesResource) Update(ctx context.Context, id string, params Article
 	return &out, nil
 }
 
-// Delete removes DELETE /articles/:id. Requires a paid plan.
+// Delete removes DELETE /articles/:id.
 func (r *ArticlesResource) Delete(ctx context.Context, id string, opts ...CallOption) error {
 	return r.client.empty(ctx, http.MethodDelete, "/articles/"+encodePathSegment(id), nil, opts...)
 }

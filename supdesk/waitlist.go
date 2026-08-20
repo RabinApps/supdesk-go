@@ -69,7 +69,7 @@ func (r *WaitlistResource) Get(ctx context.Context, id string, opts ...CallOptio
 	return &out, nil
 }
 
-// Create posts POST /waitlist/signups. Requires a paid plan.
+// Create posts POST /waitlist/signups.
 func (r *WaitlistResource) Create(ctx context.Context, params WaitlistCreateParams, opts ...CallOption) (*WaitlistSignup, error) {
 	var out WaitlistSignup
 	if err := r.client.unwrap(ctx, http.MethodPost, "/waitlist/signups", nil, params, &out, opts...); err != nil {
@@ -78,7 +78,7 @@ func (r *WaitlistResource) Create(ctx context.Context, params WaitlistCreatePara
 	return &out, nil
 }
 
-// Update patches PATCH /waitlist/signups/:id. Requires a paid plan.
+// Update patches PATCH /waitlist/signups/:id.
 func (r *WaitlistResource) Update(ctx context.Context, id string, params WaitlistUpdateParams, opts ...CallOption) (*WaitlistSignup, error) {
 	var out WaitlistSignup
 	if err := r.client.unwrap(ctx, http.MethodPatch, "/waitlist/signups/"+encodePathSegment(id), nil, params, &out, opts...); err != nil {
@@ -87,7 +87,7 @@ func (r *WaitlistResource) Update(ctx context.Context, id string, params Waitlis
 	return &out, nil
 }
 
-// Delete removes DELETE /waitlist/signups/:id. Requires a paid plan.
+// Delete removes DELETE /waitlist/signups/:id.
 func (r *WaitlistResource) Delete(ctx context.Context, id string, opts ...CallOption) error {
 	return r.client.empty(ctx, http.MethodDelete, "/waitlist/signups/"+encodePathSegment(id), nil, opts...)
 }
