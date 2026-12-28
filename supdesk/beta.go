@@ -5,6 +5,21 @@ import (
 	"net/http"
 )
 
+// Values of BetaProgram.Status.
+const (
+	BetaProgramStatusDraft  = "draft"
+	BetaProgramStatusActive = "active"
+	BetaProgramStatusClosed = "closed"
+)
+
+// Values of BetaTester.Status.
+const (
+	BetaTesterStatusInvited  = "invited"
+	BetaTesterStatusJoined   = "joined"
+	BetaTesterStatusDeclined = "declined"
+	BetaTesterStatusRevoked  = "revoked"
+)
+
 // BetaProgram is a beta program.
 type BetaProgram struct {
 	ID                 string  `json:"id"`

@@ -21,6 +21,9 @@ type Feedback struct {
 	IsPrivate        bool             `json:"is_private"`
 	ModerationStatus ModerationStatus `json:"moderation_status"`
 	CreatedAt        string           `json:"created_at"`
+	// DeviceContext is what you sent as Device, then what the User-Agent
+	// revealed. Nil when neither is known.
+	DeviceContext *DeviceContext `json:"device_context"`
 }
 
 // FeedbackListParams are the query parameters for GET /feedback.
@@ -31,11 +34,12 @@ type FeedbackListParams struct {
 
 // FeedbackCreateParams are the parameters for POST /feedback.
 type FeedbackCreateParams struct {
-	Title  string `json:"title"`
-	Email  string `json:"email"`
-	Body   string `json:"body,omitempty"`
-	Name   string `json:"name,omitempty"`
-	Locale Locale `json:"locale,omitempty"`
+	Title  string        `json:"title"`
+	Email  string        `json:"email"`
+	Body   string        `json:"body,omitempty"`
+	Name   string        `json:"name,omitempty"`
+	Locale Locale        `json:"locale,omitempty"`
+	Device *DeviceParams `json:"device,omitempty"`
 }
 
 // FeedbackResource wraps the /feedback endpoints.
@@ -65,4 +69,20 @@ func (r *FeedbackResource) Create(ctx context.Context, params FeedbackCreatePara
 		return nil, err
 	}
 	return &out, nil
+}
+
+// Update patches PATCH /feedback/:id — move it along the board, retitle it, or make
+// it private.
+func (r *FeedbackResource) Update(ctx context.Context, id string, params PostUpdateParams, opts ...CallOption) (*Feedback, error) {
+	var out Feedback
+	if err := r.client.unwrap(ctx, http.MethodPatch, "/feedback/"+encodePathSegment(id), nil, params, &out, opts...); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Delete removes DELETE /feedback/:id — permanent, with its votes and comments.
+// Needs a key with the admin scope.
+func (r *FeedbackResource) Delete(ctx context.Context, id string, opts ...CallOption) error {
+	return r.client.empty(ctx, http.MethodDelete, "/feedback/"+encodePathSegment(id), nil, opts...)
 }

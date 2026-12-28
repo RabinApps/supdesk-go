@@ -5,11 +5,25 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
-// SignatureHeader is the header SupDesk signs every webhook delivery with.
-const SignatureHeader = "X-SupDesk-Signature"
+const (
+	// SignatureHeader is the header SupDesk signs every webhook delivery with.
+	SignatureHeader = "X-SupDesk-Signature"
+	// SignatureV2Header signs the delivery timestamp as well as the body.
+	SignatureV2Header = "X-SupDesk-Signature-V2"
+	// TimestampHeader is when the delivery was sent, in Unix seconds.
+	TimestampHeader = "X-SupDesk-Timestamp"
+	// EventIDHeader carries the same value as WebhookEvent.ID.
+	EventIDHeader = "X-SupDesk-Event-Id"
+
+	// DefaultWebhookTolerance is how long a V2 delivery stays valid.
+	DefaultWebhookTolerance = 5 * time.Minute
+)
 
 // EventType is a SupDesk webhook event name.
 type EventType string
@@ -20,6 +34,7 @@ const (
 	EventPostUpdated           EventType = "post.updated"
 	EventPostDeleted           EventType = "post.deleted"
 	EventPostStatusChanged     EventType = "post.status_changed"
+	EventPostMerged            EventType = "post.merged"
 	EventCommentCreated        EventType = "comment.created"
 	EventCommentUpdated        EventType = "comment.updated"
 	EventCommentDeleted        EventType = "comment.deleted"
@@ -39,6 +54,8 @@ const (
 // SupDesk does not publish per-event data schemas, so Data stays raw JSON —
 // annotated rather than invented. Unmarshal it yourself at the call site.
 type WebhookEvent struct {
+	// ID is the same on every retry of a delivery, so use it to drop duplicates.
+	ID        string          `json:"id"`
 	Event     EventType       `json:"event"`
 	Timestamp string          `json:"timestamp"`
 	ProjectID string          `json:"project_id"`
@@ -84,6 +101,44 @@ func ConstructEvent(payload []byte, signature, secret string) (*WebhookEvent, er
 		}
 	}
 
+	return parseWebhookEvent(payload)
+}
+
+// VerifyWebhookSignatureV2 verifies a V2 signature, which also covers the
+// delivery timestamp. It returns false for a bad signature or a timestamp more
+// than tolerance from now; pass DefaultWebhookTolerance unless you have a reason
+// not to.
+//
+// Prefer it over VerifyWebhookSignature: the original signature covers only the
+// body, so a captured delivery stays valid forever.
+func VerifyWebhookSignatureV2(payload []byte, signature, timestamp, secret string, tolerance time.Duration) bool {
+	seconds, err := strconv.ParseUint(timestamp, 10, 62)
+	if err != nil {
+		return false
+	}
+	age := time.Since(time.Unix(int64(seconds), 0))
+	if age > tolerance || age < -tolerance {
+		return false
+	}
+
+	signed := append([]byte(timestamp+"."), payload...)
+	ok, _ := VerifyWebhookSignature(signed, signature, secret)
+	return ok
+}
+
+// ConstructEventV2 verifies a payload against the V2 signature and timestamp in
+// header, using DefaultWebhookTolerance, and parses it into a WebhookEvent.
+func ConstructEventV2(payload []byte, header http.Header, secret string) (*WebhookEvent, error) {
+	if !VerifyWebhookSignatureV2(payload, header.Get(SignatureV2Header), header.Get(TimestampHeader), secret, DefaultWebhookTolerance) {
+		return nil, &SignatureError{
+			Message: "supdesk: webhook V2 signature does not match the payload and timestamp, or the " +
+				"delivery is too old. Make sure you are passing the raw request body.",
+		}
+	}
+	return parseWebhookEvent(payload)
+}
+
+func parseWebhookEvent(payload []byte) (*WebhookEvent, error) {
 	var ev WebhookEvent
 	if err := json.Unmarshal(payload, &ev); err != nil {
 		return nil, &SignatureError{

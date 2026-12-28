@@ -61,7 +61,7 @@ the monthly submission quota (250 on Free), which raises an `APIError` with
 
 **The API key is a server-side secret.** It is project-scoped, and it can
 create, edit and delete submissions, feedback, changelog entries, help center
-articles, message threads, waitlist signups and beta programs — and read every
+articles, message threads, customers, waitlist signups and beta programs — and read every
 end-user email address in your project. It is not a publishable key, and
 SupDesk has no browser-safe equivalent.
 
@@ -88,7 +88,8 @@ Every method also takes per-call options as variadic arguments:
 ```go
 client.Submissions.Create(ctx, params,
     supdesk.WithRequestTimeout(10*time.Second),
-    supdesk.WithRequestHeaders(http.Header{"Idempotency-Key": {"abc"}}),
+    supdesk.WithRequestHeaders(http.Header{"X-Trace": {"abc"}}),
+    supdesk.WithIdempotencyKey("signup-1234"), // POST only; see Retries
 )
 ```
 
@@ -99,19 +100,65 @@ is safe for concurrent use.
 
 | Accessor            | Methods                                                  |
 | ------------------- | -------------------------------------------------------- |
-| `Submissions`       | `List` `Get` `Create`                                    |
-| `Feedback`          | `List` `Get` `Create`                                    |
+| `Submissions`       | `List` `Get` `Create` `Update` `Delete`                  |
+| `Feedback`          | `List` `Get` `Create` `Update` `Delete`                  |
 | `Changelog`         | `List` `Get` `Create` `Update` `Delete`                  |
-| `Messages`          | `List` `Get` `Create` `Update` `Delete` `AddMessage`     |
+| `Messages`          | `List` `Get` `Create` `Update` `Delete` `AddMessage` `Claim` `Release` `Handoff` `ListNotes` `AddNote` |
 | `Waitlist`          | `List` `Get` `Create` `Update` `Delete`                  |
 | `Beta.Programs`     | `List` `Get` `Create` `Update` `Delete`                  |
 | `Beta.Testers`      | `List` `Get` `Create` `Delete`                           |
 | `Articles`          | `List` `Search` `Get` `Create` `Update` `Delete`         |
 | `ArticleCategories` | `List` `Get` `Create` `Update` `Delete`                  |
+| `Customers`         | `List` `Get` `Create` `Update` `Unlink` `Delete`         |
+| `Events`            | `List`                                                   |
+
+`Delete` needs a key with the `admin` scope. Deleting a customer also deletes
+their threads, posts and satisfaction ratings.
 
 Each `List`/`Get` method takes its own `…Params` struct; pointer fields are
 omitted from the request when nil, so they double as optional query or body
 parameters.
+
+## Working a shared queue
+
+Claims stop two agents picking up the same thread, and `WithIfMatch` stops one
+overwriting the other's change.
+
+```go
+thread, err := client.Messages.Claim(ctx, id, supdesk.ThreadClaimParams{})
+if supdesk.IsCode(err, supdesk.CodeConflict) {
+    return nil // someone else has it
+} else if err != nil {
+    return err
+}
+
+// CodePreconditionFailed if the thread changed after the claim.
+priority := supdesk.ThreadPriorityHigh
+_, err = client.Messages.Update(ctx, id,
+    supdesk.ThreadUpdateParams{Priority: &priority},
+    supdesk.WithIfMatch(thread.UpdatedAt),
+)
+if err != nil {
+    return err
+}
+
+_, err = client.Messages.Handoff(ctx, id, supdesk.ThreadHandoffParams{
+    Note: "Needs a refund", To: "billing",
+})
+```
+
+To follow changes, store the cursor `Events.List` returns and pass it back:
+
+```go
+events, err := client.Events.List(ctx, supdesk.EventListParams{After: &lastSeen})
+if err != nil {
+    return err
+}
+lastSeen = events.Pagination.NextCursor // set even when nothing is new
+```
+
+`Messages.ListNotes` also uses a cursor. The first page holds the newest notes;
+pass `NextCursor` as `Cursor` until it is nil to read older ones.
 
 ## Pagination
 
@@ -158,16 +205,18 @@ if err != nil {
 }
 ```
 
-> `CodeForbidden` was removed in 0.2.0 — SupDesk no longer returns a `forbidden`
-> code, since write access is available on every plan now. A 403 from
-> elsewhere (a proxy, a WAF) still surfaces as an `*APIError` with its `Status`
-> and `Body` intact, just without a recognised `Code`.
+`CodeForbidden` means the API key lacks the scope the request needs. A 403 from
+a proxy or WAF still surfaces as an `*APIError`, just without that `Code`. On
+validation failures, `APIError.Details` lists every invalid field.
 
 | Code                  | Status | Meaning                                    |
 | --------------------- | ------ | ------------------------------------------ |
 | `CodeInvalidRequest`  | 400    | `invalid_request`                          |
 | `CodeUnauthorized`    | 401    | `unauthorized`                             |
+| `CodeForbidden`       | 403    | `forbidden`                                |
 | `CodeNotFound`        | 404    | `not_found`                                |
+| `CodeConflict`        | 409    | `conflict`                                 |
+| `CodePreconditionFailed` | 412 | `precondition_failed`                      |
 | `CodeRateLimited`     | 429    | `rate_limited`                             |
 | `CodeLimitReached`    | 429    | `limit_reached`                            |
 | `CodeInternalError`   | 5xx    | `internal_error`                           |
@@ -183,19 +232,20 @@ configured deadline elapsed), `*RequestTooLargeError` (the API caps requests at
 ## Retries
 
 The client retries with exponential backoff (`500ms · 2^n`), full jitter,
-capped at 8 seconds, honouring `Retry-After` when a proxy supplies one. Two
-behaviours are worth knowing about:
+capped at 8 seconds, honouring `Retry-After` up to that cap. Two behaviours are
+worth knowing about:
 
 - **`limit_reached` is never retried.** It shares HTTP 429 with `rate_limited`,
   but a monthly quota will not clear inside a backoff window — retrying just
   burns more of your 120-requests-per-minute budget. The two are told apart by
   `Code`, not status.
-- **`POST` is not replayed** on network errors or 5xx by default. SupDesk has
-  no idempotency key, and `Submissions.Create` / `Feedback.Create` are metered,
-  so a request that failed _after_ the server accepted it would double-charge
-  your quota and file the end user's ticket twice. A 429 `rate_limited` is
+- **`POST` is not replayed** on network errors or 5xx by default.
+  `Submissions.Create` / `Feedback.Create` are metered, so a request that failed
+  _after_ the server accepted it would double-charge your quota and file the end
+  user's ticket twice. Pass `WithIdempotencyKey` and that call is retried safely:
+  SupDesk returns the original response to a repeat for 24 hours. A 429 `rate_limited` is
   still retried on any method, because the server states it did not process the
-  request. Opt in with `WithRetryUnsafeMethods()`.
+  request. To replay every `POST` without a key, use `WithRetryUnsafeMethods()`.
 
 ## Webhooks
 
@@ -220,6 +270,12 @@ case supdesk.EventWaitlistSignupJoined:
 > `json.Decoder` on the request body) break verification, because re-serializing
 > will not reproduce the original whitespace and key order. Capture the raw
 > bytes first: `body, _ := io.ReadAll(r.Body)`.
+
+The original signature covers only the body, so a captured delivery can be
+replayed. `ConstructEventV2(rawBody, r.Header, secret)` checks the newer
+`X-SupDesk-Signature-V2` instead, which also covers `X-SupDesk-Timestamp`, and
+rejects anything over five minutes old. Drop duplicates by `event.ID`, which is
+the same on every retry.
 
 Lower-level helpers: `VerifyWebhookSignature(payload, signature, secret)`
 returns `(bool, error)`, `ComputeWebhookSignature(payload, secret)` builds

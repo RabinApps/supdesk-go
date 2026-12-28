@@ -39,6 +39,34 @@ func WithRequestHeaders(h http.Header) CallOption {
 	}
 }
 
+// WithIdempotencyKey sends an Idempotency-Key with one POST request (1-255
+// printable ASCII characters, no spaces).
+//
+// For 24 hours a repeat with the same key returns the original response instead
+// of writing again, so the client also retries the call on network errors and
+// 5xx responses. Other methods ignore it.
+func WithIdempotencyKey(key string) CallOption {
+	return setRequestHeader(idempotencyKeyHeader, key)
+}
+
+// WithIfMatch makes Messages.Update apply only if the thread has not changed.
+// Pass the UpdatedAt you last read; if it is stale nothing is written and the
+// call returns an *APIError with CodePreconditionFailed.
+func WithIfMatch(updatedAt string) CallOption {
+	return setRequestHeader("If-Match", updatedAt)
+}
+
+const idempotencyKeyHeader = "Idempotency-Key"
+
+func setRequestHeader(name, value string) CallOption {
+	return func(o *CallOptions) {
+		if o.Headers == nil {
+			o.Headers = http.Header{}
+		}
+		o.Headers.Set(name, value)
+	}
+}
+
 // Client is the SupDesk API client.
 //
 // A SupDesk API key grants project-wide access; keep it on a machine you
@@ -68,6 +96,8 @@ type Client struct {
 	Beta              *BetaResource
 	Articles          *ArticlesResource
 	ArticleCategories *ArticleCategoriesResource
+	Customers         *CustomersResource
+	Events            *EventsResource
 }
 
 type options struct {
@@ -108,9 +138,9 @@ func WithMaxRetries(n int) Option {
 // WithRetryUnsafeMethods opts in to replaying POST requests on network errors
 // and 5xx responses.
 //
-// Off by default. SupDesk has no idempotency key, and creating a submission or
-// feedback item consumes monthly quota, so a replayed POST can duplicate an end
-// user's ticket. A 429 rate_limited is always retried regardless, because the
+// Off by default: creating a submission or feedback item consumes monthly quota,
+// so a replayed POST can duplicate an end user's ticket. Prefer
+// WithIdempotencyKey, which makes a single POST safe to replay. A 429 rate_limited is always retried regardless, because the
 // server states it did not process the request.
 func WithRetryUnsafeMethods() Option {
 	return func(o *options) { o.retryUnsafeMethods = true }
@@ -180,6 +210,8 @@ func New(apiKey string, opts ...Option) (*Client, error) {
 	}
 	c.Articles = &ArticlesResource{client: c}
 	c.ArticleCategories = &ArticleCategoriesResource{client: c}
+	c.Customers = &CustomersResource{client: c}
+	c.Events = &EventsResource{client: c}
 
 	return c, nil
 }

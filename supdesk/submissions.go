@@ -39,6 +39,9 @@ const (
 
 // Locale is a locale SupDesk accepts for end-user notification emails and
 // content.
+//
+// Changelog entries accept more languages than notification emails do; the
+// constants in the second group below are valid only there.
 type Locale string
 
 const (
@@ -55,6 +58,54 @@ const (
 	LocaleZH Locale = "zh"
 )
 
+// Locales accepted only by changelog entries.
+const (
+	LocaleCS   Locale = "cs"
+	LocaleDA   Locale = "da"
+	LocaleFI   Locale = "fi"
+	LocaleID   Locale = "id"
+	LocaleKO   Locale = "ko"
+	LocaleNL   Locale = "nl"
+	LocaleNO   Locale = "no"
+	LocalePL   Locale = "pl"
+	LocalePT   Locale = "pt"
+	LocaleSV   Locale = "sv"
+	LocaleTH   Locale = "th"
+	LocaleTR   Locale = "tr"
+	LocaleUK   Locale = "uk"
+	LocaleVI   Locale = "vi"
+	LocaleZHTW Locale = "zh-TW"
+)
+
+// DeviceParams describes the device of the end user a post is about. Up to 64
+// characters each.
+type DeviceParams struct {
+	OS         string `json:"os,omitempty"`
+	OSVersion  string `json:"osVersion,omitempty"`
+	Model      string `json:"model,omitempty"`
+	Browser    string `json:"browser,omitempty"`
+	AppVersion string `json:"appVersion,omitempty"`
+}
+
+// DeviceContext is the device information stored with a post.
+type DeviceContext struct {
+	// Source is "web" or "api".
+	Source string `json:"source"`
+	DeviceParams
+}
+
+// PostUpdateParams are the fields a submission or feedback post can change. Set
+// at least one.
+type PostUpdateParams struct {
+	Status *PostStatus `json:"status,omitempty"`
+	// Title is at most 200 characters.
+	Title *string `json:"title,omitempty"`
+	// Body is cleared by a pointer to "".
+	Body *string `json:"body,omitempty"`
+	// IsPrivate hides the post from your public portal.
+	IsPrivate *bool `json:"is_private,omitempty"`
+}
+
 // Submission is a bug report or feature request.
 type Submission struct {
 	ID               string           `json:"id"`
@@ -65,6 +116,9 @@ type Submission struct {
 	IsPrivate        bool             `json:"is_private"`
 	ModerationStatus ModerationStatus `json:"moderation_status"`
 	CreatedAt        string           `json:"created_at"`
+	// DeviceContext is what you sent as Device, then what the User-Agent
+	// revealed. Nil when neither is known.
+	DeviceContext *DeviceContext `json:"device_context"`
 }
 
 // SubmissionsListParams are the query parameters for GET /submissions.
@@ -82,6 +136,7 @@ type SubmissionsCreateParams struct {
 	Body   string         `json:"body,omitempty"`
 	Name   string         `json:"name,omitempty"`
 	Locale Locale         `json:"locale,omitempty"`
+	Device *DeviceParams  `json:"device,omitempty"`
 }
 
 // SubmissionsResource wraps the /submissions endpoints.
@@ -111,4 +166,20 @@ func (r *SubmissionsResource) Create(ctx context.Context, params SubmissionsCrea
 		return nil, err
 	}
 	return &out, nil
+}
+
+// Update patches PATCH /submissions/:id — move it along the board, retitle it, or make
+// it private.
+func (r *SubmissionsResource) Update(ctx context.Context, id string, params PostUpdateParams, opts ...CallOption) (*Submission, error) {
+	var out Submission
+	if err := r.client.unwrap(ctx, http.MethodPatch, "/submissions/"+encodePathSegment(id), nil, params, &out, opts...); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Delete removes DELETE /submissions/:id — permanent, with its votes and comments.
+// Needs a key with the admin scope.
+func (r *SubmissionsResource) Delete(ctx context.Context, id string, opts ...CallOption) error {
+	return r.client.empty(ctx, http.MethodDelete, "/submissions/"+encodePathSegment(id), nil, opts...)
 }
