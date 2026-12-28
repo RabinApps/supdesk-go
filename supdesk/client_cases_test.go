@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,8 +23,9 @@ import (
 // make the same way. It is recorded in the main SupDesk repository
 // (packages/mock-server); do not edit it here.
 type clientCases struct {
-	Calls    []callCase    `json:"calls"`
-	Webhooks []webhookCase `json:"webhooks"`
+	Calls    []callCase          `json:"calls"`
+	Values   map[string][]string `json:"values"`
+	Webhooks []webhookCase       `json:"webhooks"`
 }
 
 type callCase struct {
@@ -312,5 +318,56 @@ func TestClientCasesWebhooks(t *testing.T) {
 				t.Errorf("valid = %v, want %v", valid, c.Valid)
 			}
 		})
+	}
+}
+
+// TestClientCasesValues checks that the constants list exactly the values the
+// API does. Constants are gone at run time, so it reads them from the source.
+func TestClientCasesValues(t *testing.T) {
+	prefixes := map[string]string{
+		"ChangelogLocale": "Locale", // Go has one type for both kinds of locale.
+		"EventType":       "FeedEvent",
+	}
+	packages, err := parser.ParseDir(token.NewFileSet(), ".", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	constants := map[string]string{}
+	for _, file := range packages["supdesk"].Files {
+		ast.Inspect(file, func(node ast.Node) bool {
+			spec, ok := node.(*ast.ValueSpec)
+			if !ok {
+				return true
+			}
+			for i, name := range spec.Names {
+				if i < len(spec.Values) {
+					if literal, ok := spec.Values[i].(*ast.BasicLit); ok && literal.Kind == token.STRING {
+						constants[name.Name], _ = strconv.Unquote(literal.Value)
+					}
+				}
+			}
+			return true
+		})
+	}
+
+	for name, want := range loadClientCases(t).Values {
+		if name == "Locale" {
+			continue // Part of ChangelogLocale.
+		}
+		prefix := name
+		if other, ok := prefixes[name]; ok {
+			prefix = other
+		}
+		var got []string
+		for constant, value := range constants {
+			if strings.HasPrefix(constant, prefix) {
+				got = append(got, value)
+			}
+		}
+		sort.Strings(got)
+		sort.Strings(want)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s constants = %v, want %v", prefix, got, want)
+		}
 	}
 }
