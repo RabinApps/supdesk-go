@@ -18,9 +18,10 @@ const (
 
 // ChangelogEntry is a public changelog entry.
 type ChangelogEntry struct {
-	ID          string          `json:"id"`
-	Title       string          `json:"title"`
-	Body        string          `json:"body"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	// Labels holds "new", "improved" or "fixed".
 	Labels      []string        `json:"labels"`
 	PublishedAt *string         `json:"published_at"`
 	Locale      Locale          `json:"locale"`
@@ -41,8 +42,10 @@ type ChangelogGetParams struct {
 
 // ChangelogCreateParams are the parameters for POST /changelog.
 type ChangelogCreateParams struct {
-	Title   string          `json:"title"`
-	Body    string          `json:"body,omitempty"`
+	Title string `json:"title"`
+	Body  string `json:"body,omitempty"`
+	// Labels accepts "new", "improved" and "fixed", in lowercase. The API drops
+	// anything else.
 	Labels  []string        `json:"labels,omitempty"`
 	Version string          `json:"version,omitempty"`
 	Status  ChangelogStatus `json:"status,omitempty"`
@@ -52,8 +55,10 @@ type ChangelogCreateParams struct {
 // ChangelogUpdateParams are the parameters for PATCH /changelog/:id. Every
 // field is optional.
 type ChangelogUpdateParams struct {
-	Title   string          `json:"title,omitempty"`
-	Body    string          `json:"body,omitempty"`
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body,omitempty"`
+	// Labels accepts "new", "improved" and "fixed", in lowercase. The API drops
+	// anything else.
 	Labels  []string        `json:"labels,omitempty"`
 	Version string          `json:"version,omitempty"`
 	Status  ChangelogStatus `json:"status,omitempty"`

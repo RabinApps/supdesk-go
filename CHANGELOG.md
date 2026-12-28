@@ -15,6 +15,8 @@
   or 5xx went out with an empty body.
 - Connection errors are retried as documented (`GET`, `PATCH` and `DELETE`, or a `POST`
   with an idempotency key). Before, they were returned on the first failure.
+- The docs for changelog labels. The API accepts only `new`, `improved` and `fixed`, in
+  lowercase, and silently drops anything else.
 
 ### Added
 
