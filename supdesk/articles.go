@@ -68,10 +68,14 @@ type ArticleCreateParams struct {
 // ArticleUpdateParams are the parameters for PATCH /articles/:id — also how an
 // article is published. Every field is optional.
 type ArticleUpdateParams struct {
-	Title      string         `json:"title,omitempty"`
-	Body       string         `json:"body,omitempty"`
-	Excerpt    string         `json:"excerpt,omitempty"`
-	Slug       string         `json:"slug,omitempty"`
+	Title string `json:"title,omitempty"`
+	// Body is cleared by a pointer to "".
+	Body *string `json:"body,omitempty"`
+	// Excerpt is cleared by a pointer to "".
+	Excerpt *string `json:"excerpt,omitempty"`
+	Slug    string  `json:"slug,omitempty"`
+	// CategoryID is cleared by a pointer to "", which leaves the article
+	// uncategorised.
 	CategoryID *string        `json:"category_id,omitempty"`
 	Status     *ArticleStatus `json:"status,omitempty"`
 }
