@@ -5,6 +5,21 @@ import (
 	"net/http"
 )
 
+// Values of BetaProgram.Status.
+const (
+	BetaProgramStatusDraft  = "draft"
+	BetaProgramStatusActive = "active"
+	BetaProgramStatusClosed = "closed"
+)
+
+// Values of BetaTester.Status.
+const (
+	BetaTesterStatusInvited  = "invited"
+	BetaTesterStatusJoined   = "joined"
+	BetaTesterStatusDeclined = "declined"
+	BetaTesterStatusRevoked  = "revoked"
+)
+
 // BetaProgram is a beta program.
 type BetaProgram struct {
 	ID                 string  `json:"id"`
@@ -53,16 +68,16 @@ type BetaProgramCreateParams struct {
 }
 
 // BetaProgramUpdateParams are the parameters for PATCH /beta/programs/:id.
-// Every field is optional.
+// Every field is optional. A pointer to "" clears a pointer text field.
 type BetaProgramUpdateParams struct {
-	Name               string `json:"name,omitempty"`
-	Version            string `json:"version,omitempty"`
-	Summary            string `json:"summary,omitempty"`
-	AccessURL          string `json:"access_url,omitempty"`
-	AccessInstructions string `json:"access_instructions,omitempty"`
-	Status             string `json:"status,omitempty"`
-	AllowPublicSignup  *bool  `json:"allow_public_signup,omitempty"`
-	FeedbackDeadline   string `json:"feedback_deadline,omitempty"`
+	Name               string  `json:"name,omitempty"`
+	Version            *string `json:"version,omitempty"`
+	Summary            *string `json:"summary,omitempty"`
+	AccessURL          *string `json:"access_url,omitempty"`
+	AccessInstructions *string `json:"access_instructions,omitempty"`
+	Status             string  `json:"status,omitempty"`
+	AllowPublicSignup  *bool   `json:"allow_public_signup,omitempty"`
+	FeedbackDeadline   *string `json:"feedback_deadline,omitempty"`
 }
 
 // BetaTesterListParams are the query parameters for GET

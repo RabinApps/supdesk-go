@@ -27,11 +27,28 @@ type ErrorCode string
 const (
 	CodeInvalidRequest ErrorCode = "invalid_request"
 	CodeUnauthorized   ErrorCode = "unauthorized"
-	CodeNotFound       ErrorCode = "not_found"
-	CodeLimitReached   ErrorCode = "limit_reached"
-	CodeRateLimited    ErrorCode = "rate_limited"
-	CodeInternalError  ErrorCode = "internal_error"
+	// CodeForbidden means the API key lacks the read, write or admin scope the
+	// request needs. A 403 from a proxy or WAF does not carry it.
+	CodeForbidden ErrorCode = "forbidden"
+	CodeNotFound  ErrorCode = "not_found"
+	// CodeConflict means another API key holds the thread's claim, or a request
+	// with the same idempotency key is still being processed.
+	CodeConflict ErrorCode = "conflict"
+	// CodePreconditionFailed means the record changed since you read it, so the
+	// WithIfMatch update was not applied.
+	CodePreconditionFailed ErrorCode = "precondition_failed"
+	CodeLimitReached       ErrorCode = "limit_reached"
+	CodeRateLimited        ErrorCode = "rate_limited"
+	CodeInternalError      ErrorCode = "internal_error"
 )
+
+// ErrorDetail is one field-level validation problem.
+type ErrorDetail struct {
+	// Field is the dotted path of the offending field, or "" for the body as a
+	// whole.
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
 
 // APIError represents a non-2xx response from the SupDesk API.
 //
@@ -45,6 +62,8 @@ type APIError struct {
 	Code ErrorCode
 	// Message is the human-readable message from the response envelope.
 	Message string
+	// Details lists every invalid field on a validation failure.
+	Details []ErrorDetail
 	// RequestID is opportunistic — SupDesk does not document a request-id
 	// header. Populated from x-request-id / x-supdesk-request-id when present.
 	RequestID string

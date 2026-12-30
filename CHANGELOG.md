@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.3.0
+
+### Breaking
+
+- `Messages.Update` returns `*Thread`, not `*ThreadWithMessages`. The API never sent
+  `messages` in that response, so the slice was always empty.
+- `MaxRequestBody` is 1,000,000, the limit the API enforces, not 1,048,576.
+- Structs gained fields, so literals without field names need updating.
+- Update params that can be cleared are now pointers, as they already were for posts and
+  threads: `Body` and `Labels` on `ChangelogUpdateParams`, `Body` and `Excerpt` on
+  `ArticleUpdateParams`, `Description` on `ArticleCategoryUpdateParams`, and `Version`,
+  `Summary`, `AccessURL`, `AccessInstructions` and `FeedbackDeadline` on
+  `BetaProgramUpdateParams`. Pass a pointer to the new value, or to an empty one to clear
+  the field.
+
+### Fixed
+
+- Changelog entries, articles, article categories and beta programs can have a text field
+  cleared. Before, an empty value was left out of the request.
+- A retried request sends its body again. Before, a `POST` or `PATCH` retried after a 429
+  or 5xx went out with an empty body.
+- Connection errors are retried as documented (`GET`, `PATCH` and `DELETE`, or a `POST`
+  with an idempotency key). Before, they were returned on the first failure.
+- The docs for changelog labels. The API accepts only `new`, `improved` and `fixed`, in
+  lowercase, and silently drops anything else.
+
+### Added
+
+- `Customers`: `List`, `Get`, `Create`, `Update` (including linking), `Unlink` and `Delete`.
+- `Events.List`, the project's change feed.
+- `Submissions` and `Feedback`: `Update`, `Delete`, `Device` on create and `DeviceContext`
+  on the post.
+- `Messages`: `Claim`, `Release`, `Handoff`, `ListNotes` and `AddNote`.
+- `ThreadListParams` filters `Priority`, `Claimed`, `ExternalID`, `UpdatedAfter`, `Sort` and
+  `Order`; `Sender`, `Priority`, `ExternalID` and `Notify` on `ThreadCreateParams`;
+  `Priority` on `ThreadUpdateParams`; `Notify` on `MessageCreateParams`.
+- `ThreadStatusWontFix`, and `Priority`, `ModerationStatus`, `ExternalID`,
+  `ClaimedByKeyID`, `ClaimedAt` and `UpdatedAt` on `Thread`, `AgentName` on `Message`.
+- `WithIdempotencyKey`, which also makes a failed `POST` safe to retry, and `WithIfMatch`.
+- `CodeForbidden` is back after its removal in 0.2.0: the API returns it when a key lacks a
+  scope. Also `CodeConflict`, `CodePreconditionFailed` and `APIError.Details`.
+- Webhooks: `WebhookEvent.ID`, `EventPostMerged`, and `VerifyWebhookSignatureV2` and
+  `ConstructEventV2`, which reject replayed deliveries.
+- Constants for the 15 locales only changelog entries accept, and for beta program and
+  tester statuses.
+
 ## 0.2.0
 
 ### Removed

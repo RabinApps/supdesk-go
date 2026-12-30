@@ -6,8 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestComputeWebhookSignature(t *testing.T) {
@@ -123,5 +126,51 @@ func TestParseSignatureHeader(t *testing.T) {
 	}
 	if got := parseSignatureHeader("  sha256=abc  "); got != "abc" {
 		t.Errorf("trim = %q", got)
+	}
+}
+
+func TestWebhookV2(t *testing.T) {
+	const secret = "whsec"
+	payload := []byte(`{"id":"evt_1","event":"post.merged","project_id":"p1","data":{}}`)
+	stamp := func(offset time.Duration) string {
+		return strconv.FormatInt(time.Now().Add(offset).Unix(), 10)
+	}
+	sign := func(timestamp string) string {
+		return ComputeWebhookSignature([]byte(timestamp+"."+string(payload)), secret)
+	}
+
+	for _, tt := range []struct {
+		name, signature, timestamp, secret string
+		want                               bool
+	}{
+		{"valid", sign(stamp(0)), stamp(0), secret, true},
+		{"wrong secret", sign(stamp(0)), stamp(0), "other", false},
+		{"too old", sign(stamp(-310 * time.Second)), stamp(-310 * time.Second), secret, false},
+		{"in the future", sign(stamp(310 * time.Second)), stamp(310 * time.Second), secret, false},
+		{"timestamp swapped", sign(stamp(-time.Minute)), stamp(0), secret, false},
+		{"empty timestamp", sign(""), "", secret, false},
+		{"overflowing timestamp", sign("99999999999999999999"), "99999999999999999999", secret, false},
+		{"huge timestamp", sign("4611686018427387903"), "4611686018427387903", secret, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := VerifyWebhookSignatureV2(payload, tt.signature, tt.timestamp, tt.secret, DefaultWebhookTolerance); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	header := http.Header{}
+	timestamp := stamp(0)
+	header.Set(TimestampHeader, timestamp)
+	header.Set(SignatureV2Header, sign(timestamp))
+	ev, err := ConstructEventV2(payload, header, secret)
+	if err != nil {
+		t.Fatalf("ConstructEventV2: %v", err)
+	}
+	if ev.ID != "evt_1" || ev.Event != EventPostMerged {
+		t.Errorf("event = %+v", ev)
+	}
+	if _, err := ConstructEventV2(payload, http.Header{}, secret); !errors.Is(err, ErrSignatureVerification) {
+		t.Errorf("missing headers: err = %v", err)
 	}
 }

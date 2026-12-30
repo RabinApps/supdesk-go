@@ -463,3 +463,209 @@ func TestResourcePathEscapesIDs(t *testing.T) {
 		t.Errorf("path = %q, want escaped id", got)
 	}
 }
+
+func ptr[T any](v T) *T { return &v }
+
+func TestUpdatesClearFields(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name, path, want string
+		call             func(c *Client) error
+	}{
+		{"changelog", "/changelog/x", `{"body":"","labels":[]}`, func(c *Client) error {
+			_, err := c.Changelog.Update(ctx, "x", ChangelogUpdateParams{Body: ptr(""), Labels: &[]string{}})
+			return err
+		}},
+		{"article", "/articles/x", `{"body":"","excerpt":"","category_id":""}`, func(c *Client) error {
+			_, err := c.Articles.Update(ctx, "x", ArticleUpdateParams{Body: ptr(""), Excerpt: ptr(""), CategoryID: ptr("")})
+			return err
+		}},
+		{"article category", "/article-categories/x", `{"description":""}`, func(c *Client) error {
+			_, err := c.ArticleCategories.Update(ctx, "x", ArticleCategoryUpdateParams{Description: ptr("")})
+			return err
+		}},
+		{"beta program", "/beta/programs/x", `{"version":"","summary":"","access_url":"","access_instructions":"","feedback_deadline":""}`, func(c *Client) error {
+			_, err := c.Beta.Programs.Update(ctx, "x", BetaProgramUpdateParams{
+				Version: ptr(""), Summary: ptr(""), AccessURL: ptr(""), AccessInstructions: ptr(""), FeedbackDeadline: ptr(""),
+			})
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, fixtureRoute{method: http.MethodPatch, path: tt.path, status: 200, body: `{"data":{"id":"x"}}`})
+			if err := tt.call(f.client); err != nil {
+				t.Fatal(err)
+			}
+			f.assertLast(t, http.MethodPatch, tt.path, nil, tt.want)
+		})
+	}
+}
+
+// TestEndpointContracts pins method, path, query and body for the endpoints
+// that do nothing beyond sending a request.
+func TestEndpointContracts(t *testing.T) {
+	ctx := context.Background()
+	type row struct {
+		name, method, path string
+		query              url.Values
+		body               string
+		call               func(c *Client) error
+	}
+	rows := []row{
+		{"submissions update", "PATCH", "/submissions/s1", nil, `{"status":"done","body":"","is_private":false}`, func(c *Client) error {
+			_, err := c.Submissions.Update(ctx, "s1", PostUpdateParams{Status: ptr(PostStatusDone), Body: ptr(""), IsPrivate: ptr(false)})
+			return err
+		}},
+		{"submissions delete", "DELETE", "/submissions/s1", nil, "", func(c *Client) error {
+			return c.Submissions.Delete(ctx, "s1")
+		}},
+		{"submissions create with device", "POST", "/submissions", nil, `{"type":"bug","title":"T","email":"a@b.c","device":{"os":"iOS"}}`, func(c *Client) error {
+			_, err := c.Submissions.Create(ctx, SubmissionsCreateParams{Type: SubmissionTypeBug, Title: "T", Email: "a@b.c", Device: &DeviceParams{OS: "iOS"}})
+			return err
+		}},
+		{"feedback update", "PATCH", "/feedback/f1", nil, `{"title":"New"}`, func(c *Client) error {
+			_, err := c.Feedback.Update(ctx, "f1", PostUpdateParams{Title: ptr("New")})
+			return err
+		}},
+		{"feedback delete", "DELETE", "/feedback/f1", nil, "", func(c *Client) error {
+			return c.Feedback.Delete(ctx, "f1")
+		}},
+		{"messages list filters", "GET", "/messages", url.Values{
+			"priority": {"high"}, "claimed": {"false"}, "external_id": {"crm-42"},
+			"updated_after": {"2026-07-01T00:00:00Z"}, "sort": {"updated_at"}, "order": {"asc"},
+		}, "", func(c *Client) error {
+			_, err := c.Messages.List(ctx, ThreadListParams{
+				Priority: ptr(ThreadPriorityHigh), Claimed: ptr(false), ExternalID: ptr("crm-42"),
+				UpdatedAfter: ptr("2026-07-01T00:00:00Z"), Sort: ptr("updated_at"), Order: ptr("asc"),
+			})
+			return err
+		}},
+		{"messages create for a customer", "POST", "/messages", nil, `{"email":"a@b.c","body":"Help","sender":"end_user","priority":"urgent","external_id":"crm-42","notify":false}`, func(c *Client) error {
+			_, err := c.Messages.Create(ctx, ThreadCreateParams{
+				Email: "a@b.c", Body: "Help", Sender: MessageSenderEndUser,
+				Priority: ThreadPriorityUrgent, ExternalID: "crm-42", Notify: ptr(false),
+			})
+			return err
+		}},
+		{"messages update", "PATCH", "/messages/t1", nil, `{"status":"wont_fix","priority":"low"}`, func(c *Client) error {
+			_, err := c.Messages.Update(ctx, "t1", ThreadUpdateParams{Status: ptr(ThreadStatusWontFix), Priority: ptr(ThreadPriorityLow)})
+			return err
+		}},
+		{"messages add without notifying", "POST", "/messages/t1/messages", nil, `{"body":"On it","notify":false}`, func(c *Client) error {
+			_, err := c.Messages.AddMessage(ctx, "t1", MessageCreateParams{Body: "On it", Notify: ptr(false)})
+			return err
+		}},
+		{"messages claim", "POST", "/messages/t1/claim", nil, `{}`, func(c *Client) error {
+			_, err := c.Messages.Claim(ctx, "t1", ThreadClaimParams{})
+			return err
+		}},
+		{"messages release by force", "POST", "/messages/t1/release", nil, `{"force":true}`, func(c *Client) error {
+			_, err := c.Messages.Release(ctx, "t1", ThreadClaimParams{Force: true})
+			return err
+		}},
+		{"messages add note", "POST", "/messages/t1/notes", nil, `{"body":"Checked logs"}`, func(c *Client) error {
+			_, err := c.Messages.AddNote(ctx, "t1", ThreadNoteCreateParams{Body: "Checked logs"})
+			return err
+		}},
+		{"customers list", "GET", "/customers", url.Values{"q": {"jamie"}}, "", func(c *Client) error {
+			_, err := c.Customers.List(ctx, CustomerListParams{Q: ptr("jamie")})
+			return err
+		}},
+		{"customers create", "POST", "/customers", nil, `{"email":"a@b.c","name":"Jamie"}`, func(c *Client) error {
+			_, err := c.Customers.Create(ctx, CustomerCreateParams{Email: "a@b.c", Name: "Jamie"})
+			return err
+		}},
+		{"customers link", "PATCH", "/customers/c1", nil, `{"primary_customer_id":"c2"}`, func(c *Client) error {
+			_, err := c.Customers.Update(ctx, "c1", CustomerUpdateParams{PrimaryCustomerID: ptr("c2")})
+			return err
+		}},
+		{"customers unlink", "PATCH", "/customers/c1", nil, `{"primary_customer_id":null}`, func(c *Client) error {
+			_, err := c.Customers.Unlink(ctx, "c1")
+			return err
+		}},
+		{"customers delete", "DELETE", "/customers/c1", nil, "", func(c *Client) error {
+			return c.Customers.Delete(ctx, "c1")
+		}},
+	}
+	for _, tt := range rows {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := `{"data":{"id":"x"}}`
+			if tt.method == http.MethodGet {
+				resp = `{"data":[{"id":"x"}],"pagination":{"limit":25,"offset":0,"has_more":false}}`
+			}
+			f := newFixture(t, fixtureRoute{method: tt.method, path: tt.path, status: 200, body: resp})
+			if err := tt.call(f.client); err != nil {
+				t.Fatalf("call: %v", err)
+			}
+			f.assertLast(t, tt.method, tt.path, tt.query, tt.body)
+
+			failing := newFixture(t, fixtureRoute{method: tt.method, path: tt.path, status: 403,
+				body: `{"error":{"code":"forbidden","message":"needs admin"}}`})
+			if err := tt.call(failing.client); !IsCode(err, CodeForbidden) {
+				t.Errorf("err = %v, want CodeForbidden", err)
+			}
+		})
+	}
+}
+
+func TestThreadNotesAndHandoff(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t,
+		fixtureRoute{method: http.MethodGet, path: "/messages/t1/notes", status: 200,
+			body: `{"data":[{"id":"n1","thread_id":"t1","body":"hi","agent_name":"Triage","created_at":"2026-01-01T00:00:00Z"}],"next_cursor":"older"}`},
+		fixtureRoute{method: http.MethodPost, path: "/messages/t1/handoff", status: 200,
+			body: data(`{"thread":` + threadJSON + `,"note":{"id":"n2","body":"Charged twice"}}`)},
+	)
+
+	notes, err := f.client.Messages.ListNotes(ctx, "t1", ThreadNoteListParams{Limit: ptr(200), Cursor: ptr("abc")})
+	if err != nil {
+		t.Fatalf("ListNotes: %v", err)
+	}
+	f.assertLast(t, http.MethodGet, "/messages/t1/notes", url.Values{"limit": {"200"}, "cursor": {"abc"}}, "")
+	if len(notes.Data) != 1 || *notes.Data[0].AgentName != "Triage" || *notes.NextCursor != "older" {
+		t.Errorf("notes = %+v", notes)
+	}
+
+	handoff, err := f.client.Messages.Handoff(ctx, "t1", ThreadHandoffParams{Note: "Charged twice", To: "billing"})
+	if err != nil {
+		t.Fatalf("Handoff: %v", err)
+	}
+	f.assertLast(t, http.MethodPost, "/messages/t1/handoff", nil, `{"note":"Charged twice","to":"billing"}`)
+	if handoff.Thread.ID != "t1" || handoff.Note.ID != "n2" {
+		t.Errorf("handoff = %+v", handoff)
+	}
+
+	if _, err := f.client.Messages.ListNotes(ctx, "missing", ThreadNoteListParams{}); err == nil {
+		t.Error("ListNotes(missing) succeeded")
+	}
+}
+
+func TestCustomerWithLinks(t *testing.T) {
+	f := newFixture(t, fixtureRoute{method: http.MethodGet, path: "/customers/c1", status: 200,
+		body: data(`{"id":"c1","email":"a@b.c","name":null,"primary_customer_id":null,"linked_customers":[{"id":"c2","email":"d@e.f","name":"D"}]}`)})
+
+	got, err := f.client.Customers.Get(context.Background(), "c1")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.ID != "c1" || got.Name != nil || len(got.LinkedCustomers) != 1 || got.LinkedCustomers[0].ID != "c2" {
+		t.Errorf("customer = %+v", got)
+	}
+}
+
+func TestEventsResource(t *testing.T) {
+	f := newFixture(t, fixtureRoute{method: http.MethodGet, path: "/events", status: 200,
+		body: `{"data":[{"id":1281,"type":"thread.reopened","resource_type":"thread","resource_id":"t1","actor_name":null,"data":{"status":"open"},"created_at":"2026-01-01T00:00:00Z"}],"pagination":{"limit":100,"has_more":true,"next_cursor":1281}}`})
+
+	got, err := f.client.Events.List(context.Background(), EventListParams{
+		After: ptr(int64(1280)), Type: ptr(FeedEventThreadReopened), Limit: ptr(100),
+	})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	f.assertLast(t, http.MethodGet, "/events", url.Values{"after": {"1280"}, "type": {"thread.reopened"}, "limit": {"100"}}, "")
+	if got.Data[0].ID != 1281 || !got.Pagination.HasMore || got.Pagination.NextCursor != 1281 {
+		t.Errorf("events = %+v", got)
+	}
+}

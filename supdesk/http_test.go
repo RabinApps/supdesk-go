@@ -552,3 +552,106 @@ func TestClientPerCallHeaders(t *testing.T) {
 		t.Errorf("per-call header missing: %q", got)
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestClientRetryResendsTheBody(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		attempts := 0
+		f := newFixture(t, fixtureRoute{method: http.MethodPost, path: "/messages",
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				attempts++
+				if attempts == 1 {
+					w.WriteHeader(status)
+					return
+				}
+				_, _ = w.Write([]byte(`{"data":{"id":"t1"}}`))
+			}})
+		f.client.sleep, _ = recordingSleep()
+
+		if _, err := f.client.Messages.Create(context.Background(), ThreadCreateParams{Email: "a@b.c"},
+			WithIdempotencyKey("job-1")); err != nil {
+			t.Fatalf("status %d: Create: %v", status, err)
+		}
+		if len(f.reqs) != 2 {
+			t.Fatalf("status %d: got %d requests, want 2", status, len(f.reqs))
+		}
+		for i, req := range f.reqs {
+			if req.Body != `{"email":"a@b.c"}` {
+				t.Errorf("status %d: attempt %d body = %q", status, i, req.Body)
+			}
+			if got := req.Header.Get("Idempotency-Key"); got != "job-1" {
+				t.Errorf("status %d: attempt %d key = %q", status, i, got)
+			}
+		}
+	}
+}
+
+func TestClientRetriesConnectionErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		method string
+		opts   []CallOption
+		want   int
+	}{
+		{"GET", http.MethodGet, nil, 3},
+		{"POST", http.MethodPost, nil, 1},
+		{"POST with a key", http.MethodPost, []CallOption{WithIdempotencyKey("k")}, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			attempts := 0
+			c, err := New("k", WithHTTPClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				attempts++
+				return nil, errors.New("connection reset")
+			})}))
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			c.sleep, _ = recordingSleep()
+
+			err = c.Do(context.Background(), tt.method, "/x", nil, nil, nil, tt.opts...)
+			var connErr *ConnectionError
+			if !errors.As(err, &connErr) {
+				t.Errorf("err = %v, want *ConnectionError", err)
+			}
+			if attempts != tt.want {
+				t.Errorf("attempts = %d, want %d", attempts, tt.want)
+			}
+		})
+	}
+}
+
+func TestWithIfMatch(t *testing.T) {
+	f := newFixture(t, fixtureRoute{method: http.MethodPatch, path: "/messages/t1", status: 412,
+		body: `{"error":{"code":"precondition_failed","message":"changed"}}`})
+
+	const updatedAt = "2026-03-01T10:00:00.123456+00:00"
+	_, err := f.client.Messages.Update(context.Background(), "t1", ThreadUpdateParams{}, WithIfMatch(updatedAt))
+	if !IsCode(err, CodePreconditionFailed) {
+		t.Errorf("err = %v, want CodePreconditionFailed", err)
+	}
+	if got := f.lastRequest().Header.Get("If-Match"); got != updatedAt {
+		t.Errorf("If-Match = %q", got)
+	}
+}
+
+func TestErrorDetails(t *testing.T) {
+	f := newFixture(t,
+		fixtureRoute{method: http.MethodPost, path: "/ok", status: 400,
+			body: `{"error":{"code":"invalid_request","message":"x","details":[{"field":"note","message":"required"}]}}`},
+		fixtureRoute{method: http.MethodPost, path: "/malformed", status: 400,
+			body: `{"error":{"code":"invalid_request","message":"x","details":"nope"}}`},
+	)
+
+	apiErr, ok := AsAPIError(f.client.Do(context.Background(), http.MethodPost, "/ok", nil, nil, nil))
+	if !ok || len(apiErr.Details) != 1 || apiErr.Details[0] != (ErrorDetail{Field: "note", Message: "required"}) {
+		t.Errorf("apiErr = %+v", apiErr)
+	}
+	apiErr, ok = AsAPIError(f.client.Do(context.Background(), http.MethodPost, "/malformed", nil, nil, nil))
+	if !ok || apiErr.Code != CodeInvalidRequest || apiErr.Details != nil {
+		t.Errorf("malformed details: apiErr = %+v", apiErr)
+	}
+}

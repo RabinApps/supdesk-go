@@ -22,8 +22,8 @@ const (
 	DefaultBaseURL = "https://api.supdesk.app/v1"
 	// DefaultTimeout is the per-request timeout. Pass WithTimeout(0) to disable.
 	DefaultTimeout = 30 * time.Second
-	// MaxRequestBody is SupDesk's documented 1 MB maximum request size.
-	MaxRequestBody = 1 << 20
+	// MaxRequestBody is SupDesk's 1 MB maximum request size: decimal, not 1 MiB.
+	MaxRequestBody = 1_000_000
 )
 
 // RequestTooLargeError constructor guard for the 1 MB cap.
@@ -83,13 +83,17 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	defer cancel()
 
-	var reader io.Reader
-	if bodyBytes != nil {
-		reader = bytes.NewReader(bodyBytes)
-	}
+	// With a key the server replays the first response instead of repeating the
+	// write, so the POST is safe to send again.
+	retryUnsafe := c.retryUnsafeMethods || call.Headers.Get(idempotencyKeyHeader) != ""
 
 	attempt := 0
 	for {
+		// A fresh reader per attempt: the previous one has been drained.
+		var reader io.Reader
+		if bodyBytes != nil {
+			reader = bytes.NewReader(bodyBytes)
+		}
 		req, err := http.NewRequestWithContext(reqCtx, method, full, reader)
 		if err != nil {
 			return fmt.Errorf("supdesk: build request: %w", err)
@@ -105,23 +109,27 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 			if reqCtx.Err() == context.DeadlineExceeded {
 				return &TimeoutError{Err: err}
 			}
-			return &ConnectionError{Err: err}
 		}
 
-		processErr := c.processResponse(resp, out)
-		_ = resp.Body.Close()
+		var callErr error
+		if err != nil {
+			callErr = &ConnectionError{Err: err}
+		} else {
+			callErr = c.processResponse(resp, out)
+			_ = resp.Body.Close()
+		}
 
-		if processErr == nil {
+		if callErr == nil {
 			return nil
 		}
 
-		if !shouldRetry(processErr, method, attempt, c.maxRetries, c.retryUnsafeMethods) {
-			return processErr
+		if !shouldRetry(callErr, method, attempt, c.maxRetries, retryUnsafe) {
+			return callErr
 		}
 
 		var retryAfter time.Duration
 		hasRetryAfter := false
-		if apiErr, ok := AsAPIError(processErr); ok {
+		if apiErr, ok := AsAPIError(callErr); ok {
 			retryAfter, hasRetryAfter = retry.ParseRetryAfter(apiErr.Header.Get("Retry-After"), time.Now())
 		}
 
@@ -164,7 +172,9 @@ func (c *Client) processResponse(resp *http.Response, out any) error {
 	}
 
 	code, message := extractErrorEnvelope(body)
-	return createAPIError(resp.StatusCode, code, message, resp.Header, body)
+	apiErr := createAPIError(resp.StatusCode, code, message, resp.Header, body)
+	apiErr.Details = extractErrorDetails(body)
+	return apiErr
 }
 
 // unwrap issues a request and decodes the `data` envelope every SupDesk read
@@ -251,6 +261,20 @@ func extractErrorEnvelope(body []byte) (code, message string) {
 		message = *parsed.Error.Message
 	}
 	return code, message
+}
+
+// extractErrorDetails pulls the field-level problems out of an error envelope.
+// Parsed apart from the code and message, so a malformed list cannot hide them.
+func extractErrorDetails(body []byte) []ErrorDetail {
+	var parsed struct {
+		Error struct {
+			Details []ErrorDetail `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil
+	}
+	return parsed.Error.Details
 }
 
 // joinURL joins a base URL and a path with exactly one slash, so both
