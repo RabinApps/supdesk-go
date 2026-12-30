@@ -466,6 +466,42 @@ func TestResourcePathEscapesIDs(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
+func TestUpdatesClearFields(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name, path, want string
+		call             func(c *Client) error
+	}{
+		{"changelog", "/changelog/x", `{"body":"","labels":[]}`, func(c *Client) error {
+			_, err := c.Changelog.Update(ctx, "x", ChangelogUpdateParams{Body: ptr(""), Labels: &[]string{}})
+			return err
+		}},
+		{"article", "/articles/x", `{"body":"","excerpt":"","category_id":""}`, func(c *Client) error {
+			_, err := c.Articles.Update(ctx, "x", ArticleUpdateParams{Body: ptr(""), Excerpt: ptr(""), CategoryID: ptr("")})
+			return err
+		}},
+		{"article category", "/article-categories/x", `{"description":""}`, func(c *Client) error {
+			_, err := c.ArticleCategories.Update(ctx, "x", ArticleCategoryUpdateParams{Description: ptr("")})
+			return err
+		}},
+		{"beta program", "/beta/programs/x", `{"version":"","summary":"","access_url":"","access_instructions":"","feedback_deadline":""}`, func(c *Client) error {
+			_, err := c.Beta.Programs.Update(ctx, "x", BetaProgramUpdateParams{
+				Version: ptr(""), Summary: ptr(""), AccessURL: ptr(""), AccessInstructions: ptr(""), FeedbackDeadline: ptr(""),
+			})
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, fixtureRoute{method: http.MethodPatch, path: tt.path, status: 200, body: `{"data":{"id":"x"}}`})
+			if err := tt.call(f.client); err != nil {
+				t.Fatal(err)
+			}
+			f.assertLast(t, http.MethodPatch, tt.path, nil, tt.want)
+		})
+	}
+}
+
 // TestEndpointContracts pins method, path, query and body for the endpoints
 // that do nothing beyond sending a request.
 func TestEndpointContracts(t *testing.T) {

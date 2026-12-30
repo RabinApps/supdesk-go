@@ -30,9 +30,10 @@ type ArticleCategoryCreateParams struct {
 // ArticleCategoryUpdateParams are the parameters for
 // PATCH /article-categories/:id. Every field is optional.
 type ArticleCategoryUpdateParams struct {
-	Name        string `json:"name,omitempty"`
-	Description string `json:"description,omitempty"`
-	SortOrder   *int   `json:"sort_order,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Description is cleared by a pointer to "".
+	Description *string `json:"description,omitempty"`
+	SortOrder   *int    `json:"sort_order,omitempty"`
 }
 
 // ArticleCategoriesResource wraps the /article-categories endpoints.

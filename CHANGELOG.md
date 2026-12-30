@@ -8,9 +8,17 @@
   `messages` in that response, so the slice was always empty.
 - `MaxRequestBody` is 1,000,000, the limit the API enforces, not 1,048,576.
 - Structs gained fields, so literals without field names need updating.
+- Update params that can be cleared are now pointers, as they already were for posts and
+  threads: `Body` and `Labels` on `ChangelogUpdateParams`, `Body` and `Excerpt` on
+  `ArticleUpdateParams`, `Description` on `ArticleCategoryUpdateParams`, and `Version`,
+  `Summary`, `AccessURL`, `AccessInstructions` and `FeedbackDeadline` on
+  `BetaProgramUpdateParams`. Pass a pointer to the new value, or to an empty one to clear
+  the field.
 
 ### Fixed
 
+- Changelog entries, articles, article categories and beta programs can have a text field
+  cleared. Before, an empty value was left out of the request.
 - A retried request sends its body again. Before, a `POST` or `PATCH` retried after a 429
   or 5xx went out with an empty body.
 - Connection errors are retried as documented (`GET`, `PATCH` and `DELETE`, or a `POST`

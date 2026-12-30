@@ -56,10 +56,11 @@ type ChangelogCreateParams struct {
 // field is optional.
 type ChangelogUpdateParams struct {
 	Title string `json:"title,omitempty"`
-	Body  string `json:"body,omitempty"`
+	// Body is cleared by a pointer to "".
+	Body *string `json:"body,omitempty"`
 	// Labels accepts "new", "improved" and "fixed", in lowercase. The API drops
-	// anything else.
-	Labels  []string        `json:"labels,omitempty"`
+	// anything else. A pointer to an empty slice removes them all.
+	Labels  *[]string       `json:"labels,omitempty"`
 	Version string          `json:"version,omitempty"`
 	Status  ChangelogStatus `json:"status,omitempty"`
 	Locale  Locale          `json:"locale,omitempty"`
