@@ -283,6 +283,17 @@ fixtures, and `ConstructEvent` throws on mismatch. Comparison is constant-time
 via `hmac.Equal`. SupDesk does not publish per-event data schemas, so `Event.Data`
 stays as `json.RawMessage` — annotated rather than invented.
 
+## Post-quantum TLS
+
+Connections to SupDesk can use hybrid post-quantum key exchange (X25519 with ML-KEM-768) in
+TLS 1.3. There is nothing to configure: it is negotiated when your runtime supports it, and
+older runtimes fall back to classical key exchange and keep working.
+
+It needs Go 1.24 or later **and** `go 1.24` or later in the `go.mod` of your main module. With
+an older `go` line there, Go keeps the old defaults even on a newer toolchain. This module
+still supports Go 1.23. A custom `http.Client` whose `tls.Config` sets `CurvePreferences`
+must include `tls.X25519MLKEM768`.
+
 ## Development
 
 ```bash
